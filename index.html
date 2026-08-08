@@ -211,7 +211,11 @@
     .materials { display: grid; gap: 12px; }
 
     /* Радар идей */
-    .radar { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); margin-bottom: 8px; }
+    .radar { margin-bottom: 8px; }
+    .radar-grid {
+      display: grid; gap: 12px; align-items: start;
+      grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+    }
     .rcard {
       background: var(--card);
       border: 1px solid rgba(229,231,235,0.07);
@@ -731,7 +735,7 @@
       box.innerHTML = '';
       box.appendChild(meta);
       const grid = document.createElement('div');
-      grid.className = 'radar';
+      grid.className = 'radar-grid';
       data.topics.forEach(t => {
         const el = document.createElement('div');
         el.className = 'rcard';
