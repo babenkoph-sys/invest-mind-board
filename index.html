@@ -644,12 +644,18 @@
     }
 
     /* МАТЕРИАЛЫ: отчёты и посты из репозитория */
-    const PLATFORM_FILES = [
-      ['Telegram', 'telegram.md'],
-      ['LinkedIn', 'linkedin.md'],
-      ['Instagram', 'instagram.md'],
-      ['YouTube', 'youtube.md'],
-    ];
+    // Подписи и порядок кнопок для файлов в posts/<slug>/.
+    // Список кнопок строится по реальному содержимому папки: у разных тем набор файлов разный.
+    const FILE_LABELS = {
+      'telegram.md':       'Telegram',
+      'linkedin.md':       'LinkedIn',
+      'instagram.md':      'Instagram',
+      'youtube.md':        '▶ YouTube: публикация',
+      'youtube-en.md':     '▶ YouTube: публикация EN',
+      'youtube-script.md': '▶ YouTube: сценарий съёмки',
+      'shorts.md':         '▶ Shorts: сценарии',
+    };
+    const FILE_ORDER = Object.keys(FILE_LABELS);
 
     async function loadMaterials() {
       if (!localStorage.getItem(LS_TOKEN)) return;
@@ -672,8 +678,11 @@
         const sh = await ghGet('video/renders/shorts');
         if (Array.isArray(sh)) shorts = sh.filter(f => f.name.endsWith('.mp4'));
       } catch {}
+      const posts = dirs.filter(x => x.type === 'dir');
+      // содержимое папок тем — параллельно: показываем только те файлы, которые реально есть
+      const listings = await Promise.all(posts.map(d => ghGet('posts/' + d.name).catch(() => null)));
       box.innerHTML = '';
-      dirs.filter(x => x.type === 'dir').forEach(d => {
+      posts.forEach((d, idx) => {
         const el = document.createElement('div');
         el.className = 'item';
         el.innerHTML = '<div class="title">' + esc(d.name) + '</div><div class="controls mat"></div>';
@@ -686,30 +695,38 @@
         dl.textContent = '⬇ Скачать';
         dl.onclick = () => downloadReport(d.name);
         c.appendChild(dl);
-        PLATFORM_FILES.forEach(([label, file]) => {
+        const files = (Array.isArray(listings[idx]) ? listings[idx] : [])
+          .filter(f => f.type === 'file' && f.name.endsWith('.md'))
+          .map(f => f.name)
+          .sort((a, b) => {
+            const ia = FILE_ORDER.indexOf(a), ib = FILE_ORDER.indexOf(b);
+            return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b);
+          });
+        files.forEach(name => {
+          const label = FILE_LABELS[name] || name.replace(/\.md$/, '');
           const b = document.createElement('button');
           b.textContent = label;
-          b.onclick = () => openPost(d.name, file, label);
+          b.onclick = () => openPost(d.name, name, label);
           c.appendChild(b);
         });
         if (videoSlugs.has(d.name)) {
           const v = document.createElement('button');
-          v.textContent = '▶ Видео';
-          v.onclick = () => openVideo('video/renders/' + d.name + '.mp4', d.name + ' — видео');
+          v.textContent = '▶ YouTube-видео RU';
+          v.onclick = () => openVideo('video/renders/' + d.name + '.mp4', d.name + ' — YouTube-видео (RU)');
           c.appendChild(v);
         }
         // англоязычная версия лонга: video/renders/<slug>-en.mp4
         if (videoSlugs.has(d.name + '-en')) {
           const ve = document.createElement('button');
-          ve.textContent = '▶ Видео EN';
-          ve.onclick = () => openVideo('video/renders/' + d.name + '-en.mp4', d.name + ' — видео (EN)');
+          ve.textContent = '▶ YouTube-видео EN';
+          ve.onclick = () => openVideo('video/renders/' + d.name + '-en.mp4', d.name + ' — YouTube-видео (EN)');
           c.appendChild(ve);
         }
         shorts.filter(f => f.name.startsWith(d.name + '-')).forEach(f => {
           const num = f.name.slice(d.name.length + 1).replace(/\.mp4$/, '');
           const s = document.createElement('button');
-          s.textContent = '▶ Шортс ' + num;
-          s.onclick = () => openVideo('video/renders/shorts/' + f.name, d.name + ' — шортс ' + num);
+          s.textContent = '▶ Shorts ' + num;
+          s.onclick = () => openVideo('video/renders/shorts/' + f.name, d.name + ' — YouTube Shorts ' + num);
           c.appendChild(s);
         });
         box.appendChild(el);
