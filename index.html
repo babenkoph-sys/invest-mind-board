@@ -238,6 +238,30 @@
     .rsrc a:hover { opacity: 1; text-decoration: underline; }
     .rcard .rfoot { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 2px; }
     .rmeta { font-size: 11px; color: var(--muted, #a9a49a); margin: -4px 0 6px; }
+    /* Переключатель прогонов: радар копит историю, а не перезаписывает себя */
+    .rruns { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 0 0 8px; }
+    .rruns .lbl { font-size: 11px; color: var(--muted, #a9a49a); margin-right: 2px; }
+    .rruns button {
+      font-size: 11.5px; padding: 4px 10px; border-radius: 999px; cursor: pointer;
+      background: transparent; color: var(--muted, #a9a49a);
+      border: 1px solid rgba(229,231,235,0.14);
+    }
+    .rruns button:hover { color: var(--text); }
+    .rruns button.on { background: rgba(191,160,106,0.14); color: var(--accent2); border-color: transparent; }
+    /* Непросмотренный промежуток между прогонами — честно показываем, а не молчим */
+    .rgap {
+      font-size: 12px; line-height: 1.5; margin: 0 0 10px; padding: 8px 12px;
+      border-radius: 10px; border-left: 3px solid #d6a24c;
+      background: rgba(214,162,76,0.09); color: var(--text);
+    }
+    .rbadges { display: flex; gap: 6px; flex-wrap: wrap; }
+    .rdev, .rinq {
+      font-size: 11px; padding: 3px 8px; border-radius: 999px; font-weight: 600;
+    }
+    .rdev { background: rgba(63,181,138,0.14); color: #3fb58a; }
+    .rinq { background: rgba(229,231,235,0.09); color: var(--muted, #a9a49a); }
+    .rcard .rchanged { font-size: 12.5px; line-height: 1.5; }
+    .rcard .rchanged b { color: #3fb58a; }
 
     /* ПРОСМОТР ТЕКСТА */
     .viewer {
@@ -421,8 +445,11 @@
       const prompt =
         'Прогони тренд-радар INVEST MIND по инструкции из radar/README.md в репозитории: ' +
         '5 параллельных агентов по углам (IPO, private equity, венчур, экономика ИИ, смежное макро/M&A), ' +
-        'только свежий веб-поиск за последние ~2–3 недели, перекрёстная сверка цифр и пометка достоверности. ' +
-        'Ранжируй темы по heat/novelty/fit, обнови radar/latest.json и датированную копию radar/<дата>.json, ' +
+        'только свежий веб-поиск, перекрёстная сверка цифр и пометка достоверности. ' +
+        'Окно бери по правилу «без дыр»: от даты окончания прошлого прогона (самый свежий radar/<дата>.json) ' +
+        'до сегодня, но не длиннее 6 недель; если перерыв был больше — заполни поле gap и скажи об этом прямо. ' +
+        'Темы, которые уже были в прошлых прогонах, не выбрасывай: помечай полем followup и пиши, что изменилось. ' +
+        'Ранжируй по heat/novelty/fit, обнови radar/latest.json и датированную копию radar/<дата>.json, ' +
         'пришли краткий дайджест в чат. После моего подтверждения опубликуй радар в main, чтобы он появился на дашборде.';
       const url = 'https://claude.ai/code?prompt=' + encodeURIComponent(prompt) +
         '&repositories=' + encodeURIComponent('babenkoph-sys/my-vibe-site');
@@ -734,36 +761,105 @@
       });
     }
 
-    /* РАДАР ИДЕЙ: горячие темы из radar/latest.json */
-    async function loadRadar() {
+    /* РАДАР ИДЕЙ: прогоны из radar/<дата>.json.
+       Радар копит историю: показываем не только последний прогон, а все,
+       с переключателем. latest.json — копия свежего, для него отдельной
+       кнопки нет, иначе тот же прогон дублировался бы в списке. */
+    let radarRuns = [];      // ['2026-08-08', '2026-07-05'] — новые первыми
+    let radarShown = null;   // какой прогон открыт сейчас
+    const radarCache = {};
+
+    async function loadRadar(run) {
       if (!localStorage.getItem(LS_TOKEN)) return;
       const box = document.getElementById('radar');
-      let data = null;
-      try {
-        const f = await ghGet('radar/latest.json');
-        if (f && f.content) data = JSON.parse(b64decode(f.content));
-      } catch {}
+
+      if (!radarRuns.length) {
+        try {
+          const dir = await ghGet('radar');
+          if (Array.isArray(dir)) {
+            radarRuns = dir
+              .filter(f => f.type === 'file' && /^\d{4}-\d{2}-\d{2}\.json$/.test(f.name))
+              .map(f => f.name.replace(/\.json$/, ''))
+              .sort().reverse();
+          }
+        } catch {}
+      }
+      // старые радары могли лежать только в latest.json, без датированной копии
+      const target = run || radarShown || radarRuns[0] || null;
+      const path = target ? 'radar/' + target + '.json' : 'radar/latest.json';
+
+      let data = radarCache[path];
+      if (!data) {
+        try {
+          const f = await ghGet(path);
+          if (f && f.content) data = radarCache[path] = JSON.parse(b64decode(f.content));
+        } catch {}
+      }
       if (!data || !Array.isArray(data.topics) || !data.topics.length) {
         box.innerHTML = '<div class="empty">Радар пока пуст — нажмите «🔄 Запустить радар» выше, и после публикации здесь появятся горячие темы недели.</div>';
         return;
       }
+      radarShown = target;
+      box.innerHTML = '';
+
+      // переключатель прогонов — только если их больше одного
+      if (radarRuns.length > 1) {
+        const runs = document.createElement('div');
+        runs.className = 'rruns';
+        const lbl = document.createElement('span');
+        lbl.className = 'lbl';
+        lbl.textContent = 'Прогоны:';
+        runs.appendChild(lbl);
+        radarRuns.forEach((r, i) => {
+          const b = document.createElement('button');
+          b.textContent = r + (i === 0 ? ' · свежий' : '');
+          if (r === radarShown) b.className = 'on';
+          b.onclick = () => loadRadar(r);
+          runs.appendChild(b);
+        });
+        box.appendChild(runs);
+      }
+
       const meta = document.createElement('div');
       meta.className = 'rmeta';
       meta.textContent = 'Прогон ' + (data.generated || '') + ' · окно: ' + (data.window || '') + ' · охват: ' + (data.scope || '');
-      box.innerHTML = '';
       box.appendChild(meta);
+
+      // непросмотренный промежуток между прогонами — говорим прямо
+      if (data.gap && data.gap.from && data.gap.to) {
+        const g = document.createElement('div');
+        g.className = 'rgap';
+        g.innerHTML = '⚠️ Между прогонами остался непросмотренный период: <b>'
+          + esc(data.gap.from) + ' — ' + esc(data.gap.to) + '</b>'
+          + (data.gap.days ? ' (' + esc(String(data.gap.days)) + ' дн.)' : '')
+          + '. События этих дней радар не проверял.';
+        box.appendChild(g);
+      }
+
       const grid = document.createElement('div');
       grid.className = 'radar-grid';
       data.topics.forEach(t => {
         const el = document.createElement('div');
         el.className = 'rcard';
+        const inQueue = items.some(x => x.title === t.title);
         let html = '';
         html += '<div class="rrank">#' + (t.rank || '') + ' · score ' + (t.score != null ? t.score : '') + '</div>';
         html += '<div class="rtitle">' + esc(t.title || '') + '</div>';
+        if (t.followup || inQueue) {
+          html += '<div class="rbadges">';
+          if (t.followup) html += '<span class="rdev">↻ развитие темы</span>';
+          if (inQueue) html += '<span class="rinq">уже в конвейере</span>';
+          html += '</div>';
+        }
         html += '<div class="rscores">'
           + '<span class="rscore">🔥 heat ' + (t.heat ?? '–') + '</span>'
           + '<span class="rscore">✦ novelty ' + (t.novelty ?? '–') + '</span>'
           + '<span class="rscore">🎯 fit ' + (t.fit ?? '–') + '</span></div>';
+        if (t.followup && t.followup.changed) {
+          html += '<div class="rchanged"><b>Что изменилось'
+            + (t.followup.prev_run ? ' с ' + esc(t.followup.prev_run) : '')
+            + ':</b> ' + esc(t.followup.changed) + '</div>';
+        }
         if (t.why_now) html += '<div class="rwhy">' + esc(t.why_now) + '</div>';
         if (t.key_numbers) html += '<div class="rnums"><b>Цифры:</b> ' + esc(t.key_numbers) + '</div>';
         if (t.angle) html += '<div class="rangle"><b>Угол:</b> ' + esc(t.angle) + '</div>';
@@ -777,8 +873,9 @@
         const foot = document.createElement('div');
         foot.className = 'rfoot';
         const add = document.createElement('button');
-        add.textContent = '＋ в конвейер';
-        add.onclick = () => addRadarTopic(t.title);
+        add.textContent = inQueue ? '✓ в конвейере' : '＋ в конвейер';
+        add.disabled = inQueue;
+        add.onclick = () => { addRadarTopic(t.title); loadRadar(radarShown); };
         foot.appendChild(add);
         el.appendChild(foot);
         grid.appendChild(el);
