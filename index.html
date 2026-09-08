@@ -706,6 +706,14 @@
         const sh = await ghGet('video/renders/shorts');
         if (Array.isArray(sh)) shorts = sh.filter(f => f.name.endsWith('.mp4'));
       } catch {}
+      // книги расчётов: models/<slug>.xlsx — у каждой цифры отчёта свой расчёт
+      const modelSlugs = new Set();
+      try {
+        const ms = await ghGet('models');
+        if (Array.isArray(ms)) ms.forEach(f => {
+          if (f.name.endsWith('.xlsx')) modelSlugs.add(f.name.replace(/\.xlsx$/, ''));
+        });
+      } catch {}
       const posts = dirs.filter(x => x.type === 'dir');
       // содержимое папок тем — параллельно: показываем только те файлы, которые реально есть
       const listings = await Promise.all(posts.map(d => ghGet('posts/' + d.name).catch(() => null)));
@@ -723,6 +731,13 @@
         dl.textContent = '⬇ Скачать';
         dl.onclick = () => downloadReport(d.name);
         c.appendChild(dl);
+        if (modelSlugs.has(d.name)) {
+          const mdl = document.createElement('button');
+          mdl.textContent = '🧮 Расчёты (Excel)';
+          mdl.title = 'Книга расчётов: каждая цифра отчёта — формулой от исходных данных';
+          mdl.onclick = () => downloadModel(d.name);
+          c.appendChild(mdl);
+        }
         const files = (Array.isArray(listings[idx]) ? listings[idx] : [])
           .filter(f => f.type === 'file' && f.name.endsWith('.md'))
           .map(f => f.name)
@@ -964,6 +979,27 @@
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 4000);
       } catch { syncStatus('⚠ нет связи'); }
+    }
+
+    // книга расчётов models/<slug>.xlsx: скачиваем как файл (Excel в браузере не показать)
+    async function downloadModel(slug) {
+      syncStatus('загрузка книги расчётов…');
+      try {
+        const meta = await ghGet('models/' + slug + '.xlsx');
+        if (!meta) { alert('Книга расчётов для этой темы ещё не собрана.'); syncStatus('✓ синхронизировано'); return; }
+        const blobJson = await ghBlob(meta.sha);
+        const blob = new Blob([b64ToBytes(blobJson.content)],
+          { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = slug + '.xlsx';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        syncStatus('✓ синхронизировано');
+      } catch {
+        syncStatus('⚠ нет связи');
+        alert('Не удалось загрузить книгу расчётов.');
+      }
     }
 
     function copyViewer() {
