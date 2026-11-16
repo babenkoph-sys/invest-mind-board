@@ -207,6 +207,18 @@
 
     .empty { color: rgba(229,231,235,0.35); font-size: 14px; padding: 8px 6px; }
 
+    /* Темп роста против цели из стратегии */
+    .pace { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .pace:empty { display: none; }
+    .pace .tile {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px;
+    }
+    .pace .lbl { font-size: 12px; color: var(--muted); }
+    .pace .val { font-size: 26px; font-weight: 800; letter-spacing: -0.5px; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
+    .pace .sub { font-size: 12px; color: var(--muted); line-height: 1.45; }
+    .pace .ok { color: var(--green); }
+    .pace .low { color: #f59e0b; }
+
     /* МАТЕРИАЛЫ */
     .materials { display: grid; gap: 12px; }
 
@@ -339,7 +351,9 @@
     <h2>Материалы фабрики <span class="hint">готовые отчёты и тексты постов из закрытого репозитория; «копировать» — и сразу в соцсеть</span></h2>
     <div id="materials" class="materials"><div class="empty">Подключите синхронизацию (⚙️ справа вверху), чтобы видеть материалы.</div></div>
 
-    <h2>Подписчики по платформам <span class="hint">вносите цифры раз в неделю — график покажет динамику</span></h2>
+    <h2>Подписчики по платформам <span class="hint">Telegram снимается сам по понедельникам; остальные площадки вносите вручную</span></h2>
+
+    <div id="pace" class="pace"></div>
 
     <div class="metrics">
       <div class="metric-form">
@@ -467,9 +481,75 @@
     let history = JSON.parse(localStorage.getItem(LS_METRICS) || '[]');
     let chart;
 
+    /* Автозамеры Telegram: файл metrics/subscribers.json раз в неделю дополняет
+       робот (.github/workflows/metrics.yml). Дашборд его только читает и сводит
+       с ручными замерами в одну ленту — у файла один писатель, конфликтов нет. */
+    let autoSubs = [];   // [{date: '2026-11-16', tg: 143}]
+
+    // Ориентиры из knowledge/strategy.md: §11.1 — прирост +2% в неделю,
+    // §1 — 5 000 подписчиков за 12 месяцев (отсчёт от первого замера 11.06.2026).
+    // Менять здесь только вместе со стратегией.
+    const GOAL = { weekly: 0.02, subs: 5000, by: '2027-06-11' };
+
+    const isoToday = () => {
+      const d = new Date();
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    };
+    const dayDiff = (a, b) => Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 86400000);
+    const ruDate = iso => iso.slice(8, 10) + '.' + iso.slice(5, 7);
+
+    /* Старые ручные замеры хранят дату как «ДД.ММ» без года. Год восстанавливаем,
+       идя от последнего замера к первому: дата не может быть позже следующей за ней
+       (и позже сегодняшнего дня) — иначе это предыдущий год. Новые замеры пишут iso. */
+    function manualWithIso() {
+      let ref = isoToday();
+      const out = [];
+      for (let i = history.length - 1; i >= 0; i--) {
+        const h = history[i];
+        let iso = h.iso;
+        if (!iso) {
+          const [dd, mm] = String(h.date || '').split('.');
+          if (!dd || !mm) continue;
+          let year = +ref.slice(0, 4);
+          iso = year + '-' + mm + '-' + dd;
+          if (iso > ref) iso = (year - 1) + '-' + mm + '-' + dd;
+        }
+        ref = iso;
+        out.unshift({ ...h, iso });
+      }
+      return out;
+    }
+
+    /* Единая лента по датам. На дату автозамера у ручных площадок значения нет (null) —
+       линия графика через такие точки просто проходит насквозь. */
+    function timeline() {
+      const byDate = {};
+      manualWithIso().forEach(h => { byDate[h.iso] = { iso: h.iso, tg: h.tg || null, li: h.li, ig: h.ig, yt: h.yt }; });
+      autoSubs.forEach(a => {
+        if (!a || !a.date || !(a.tg > 0)) return;
+        const row = byDate[a.date] || (byDate[a.date] = { iso: a.date, tg: null, li: null, ig: null, yt: null });
+        if (!row.tg) row.tg = a.tg;   // ручной замер за ту же дату главнее
+      });
+      return Object.values(byDate).sort((a, b) => a.iso < b.iso ? -1 : 1);
+    }
+
+    async function loadAutoSubs() {
+      if (!localStorage.getItem(LS_TOKEN)) return;
+      try {
+        const f = await ghGet('metrics/subscribers.json');
+        if (f && f.content) {
+          const data = JSON.parse(b64decode(f.content));
+          if (Array.isArray(data.series)) autoSubs = data.series;
+        }
+      } catch {}
+      drawChart();
+      prefillMetrics();
+    }
+
     function saveMetrics() {
       const entry = {
         date: new Date().toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }),
+        iso: isoToday(),
         tg: +document.getElementById('m_tg').value || 0,
         li: +document.getElementById('m_li').value || 0,
         ig: +document.getElementById('m_ig').value || 0,
@@ -483,15 +563,56 @@
       drawChart();
     }
 
+    /* Поля формы заполняются последним известным значением по каждой площадке:
+       Telegram — из ленты (то есть свежим автозамером), остальные — из ручных. */
+    function prefillMetrics() {
+      const tl = timeline();
+      const lastOf = key => { for (let i = tl.length - 1; i >= 0; i--) if (tl[i][key] > 0) return tl[i][key]; return ''; };
+      ['tg', 'li', 'ig', 'yt'].forEach(k => { document.getElementById('m_' + k).value = lastOf(k); });
+    }
+
+    /* Темп Telegram против цели. Сравниваем последний замер с ближайшим замером
+       не моложе 6 дней от него: недельный темп = (стало/было)^(7/дней) − 1. */
+    function renderPace(tl) {
+      const box = document.getElementById('pace');
+      const tg = tl.filter(r => r.tg > 0);
+      if (tg.length < 2) { box.innerHTML = ''; return; }
+      const last = tg[tg.length - 1];
+      let prev = null;
+      for (let i = tg.length - 2; i >= 0; i--) if (dayDiff(tg[i].iso, last.iso) >= 6) { prev = tg[i]; break; }
+      if (!prev) prev = tg[0];
+      const days = Math.max(1, dayDiff(prev.iso, last.iso));
+      const weekly = Math.pow(last.tg / prev.tg, 7 / days) - 1;
+      const delta = last.tg - prev.tg;
+      const left = dayDiff(last.iso, GOAL.by);
+      const need = left > 0 && last.tg < GOAL.subs ? Math.pow(GOAL.subs / last.tg, 7 / left) - 1 : null;
+      const pct = x => (x >= 0 ? '+' : '−') + (Math.abs(x) * 100).toFixed(Math.abs(x) < 0.1 ? 1 : 0).replace('.', ',') + '%';
+      const period = days >= 13 ? Math.round(days / 7) + ' нед.' : days + ' дн.';
+      const hit = weekly >= GOAL.weekly;
+      box.innerHTML =
+        '<div class="tile"><div class="lbl">Telegram сейчас</div><div class="val">' + last.tg.toLocaleString('ru-RU') + '</div>'
+        + '<div class="sub">замер ' + ruDate(last.iso) + ' · ' + (delta >= 0 ? '+' : '−') + Math.abs(delta) + ' за ' + period + ' (с ' + ruDate(prev.iso) + ')</div></div>'
+        + '<div class="tile"><div class="lbl">Темп в неделю</div><div class="val ' + (hit ? 'ok' : 'low') + '">' + pct(weekly) + '</div>'
+        + '<div class="sub">цель из стратегии — ' + pct(GOAL.weekly) + (hit ? ' · в графике' : ' · ниже цели') + '</div></div>'
+        + (need === null ? '' :
+          '<div class="tile"><div class="lbl">Нужно для ' + GOAL.subs.toLocaleString('ru-RU') + ' к ' + ruDate(GOAL.by) + '.' + GOAL.by.slice(0, 4) + '</div><div class="val">' + pct(need) + '</div>'
+          + '<div class="sub">в неделю, каждую из оставшихся ' + Math.round(left / 7) + '</div></div>');
+    }
+
     function drawChart() {
-      document.getElementById('chartEmpty').style.display = history.length ? 'none' : 'block';
-      if (!history.length) return;
+      const tl = timeline();
+      renderPace(tl);
+      document.getElementById('chartEmpty').style.display = tl.length ? 'none' : 'block';
+      if (!tl.length) return;
+      // Chart.js грузится с CDN; если он не ответил, плитки темпа и форма всё равно работают
+      if (typeof Chart === 'undefined') return;
+      const years = new Set(tl.map(r => r.iso.slice(0, 4)));
       const cfgLine = (label, key, color) => ({
-        label, data: history.map(h => h[key]),
-        borderColor: color, backgroundColor: color, tension: 0.35, pointRadius: 4,
+        label, data: tl.map(r => r[key] == null ? null : r[key]),
+        borderColor: color, backgroundColor: color, tension: 0.35, pointRadius: 4, spanGaps: true,
       });
       const data = {
-        labels: history.map(h => h.date),
+        labels: tl.map(r => ruDate(r.iso) + (years.size > 1 ? '.' + r.iso.slice(2, 4) : '')),
         datasets: [
           cfgLine('Telegram', 'tg', '#6366f1'),
           cfgLine('LinkedIn', 'li', '#8b5cf6'),
@@ -629,7 +750,7 @@
           localStorage.setItem(LS_ITEMS, JSON.stringify(items));
           localStorage.setItem(LS_METRICS, JSON.stringify(history));
           localStorage.setItem(LS_UPDATED, String(remote.updatedAt));
-          render(); drawChart();
+          render(); drawChart(); prefillMetrics();
         } else if (localUpd > (remote.updatedAt || 0)) {
           await pushData();
         }
@@ -752,6 +873,13 @@
           b.onclick = () => openPost(d.name, name, label);
           c.appendChild(b);
         });
+        if (files.includes('telegram.md')) {
+          const tgb = document.createElement('button');
+          tgb.textContent = '✈ В Telegram';
+          tgb.title = 'Прислать готовый пост вам в личный чат — с обложкой и примечаниями';
+          tgb.onclick = () => requestTelegram(d.name);
+          c.appendChild(tgb);
+        }
         if (videoSlugs.has(d.name)) {
           const v = document.createElement('button');
           v.textContent = '▶ YouTube-видео RU';
@@ -774,6 +902,34 @@
         });
         box.appendChild(el);
       });
+    }
+
+    /* ДОСТАВКА ПОСТА В TELEGRAM.
+       У дашборда нет права запускать GitHub Actions напрямую (токену открыта только
+       запись файлов), поэтому кнопка кладёт заявку в ops/outbox/<slug>.json — этот
+       коммит и запускает workflow telegram-send.yml. Повторное нажатие обновляет
+       время в том же файле, так что папка заодно хранит, когда тему отправляли. */
+    async function requestTelegram(slug) {
+      if (!confirm('Прислать пост «' + slug + '» вам в Telegram?')) return;
+      syncStatus('заявка…');
+      const path = 'ops/outbox/' + slug + '.json';
+      try {
+        const cur = await ghGet(path);
+        const body = {
+          message: 'Заявка: пост ' + slug + ' в Telegram',
+          content: b64encode(JSON.stringify({ slug, requestedAt: new Date().toISOString() }, null, 2) + '\n'),
+        };
+        if (cur && cur.sha) body.sha = cur.sha;
+        const res = await fetch('https://api.github.com/repos/' + REPO + '/contents/' + path, {
+          method: 'PUT', headers: ghHeaders(), body: JSON.stringify(body)
+        });
+        if (!res.ok) throw new Error('GitHub: ' + res.status);
+        syncStatus('✓ синхронизировано');
+        alert('Заявка принята. Пост придёт в Telegram в течение минуты.\n\nЕсли не пришёл — бот ещё не настроен (ops/README.md).');
+      } catch (e) {
+        syncStatus('⚠ нет связи');
+        alert('Не удалось отправить заявку: ' + e.message);
+      }
     }
 
     /* РАДАР ИДЕЙ: прогоны из radar/<дата>.json.
@@ -1025,15 +1181,10 @@
       pullData().catch(() => syncStatus('⚠ нет связи'));
       loadMaterials().catch(() => {});
       loadRadar().catch(() => {});
+      loadAutoSubs().catch(() => {});
       setInterval(() => pullData().catch(() => {}), 60000);
     }
-    if (history.length) {
-      const last = history[history.length - 1];
-      document.getElementById('m_tg').value = last.tg || '';
-      document.getElementById('m_li').value = last.li || '';
-      document.getElementById('m_ig').value = last.ig || '';
-      document.getElementById('m_yt').value = last.yt || '';
-    }
+    prefillMetrics();
   </script>
 </body>
 </html>
