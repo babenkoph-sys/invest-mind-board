@@ -5,23 +5,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
   <title>INVEST MIND — Центр управления личным брендом</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 72'%3E%3Crect width='96' height='72' rx='14' fill='%23070A0E'/%3E%3Cpolyline points='8,58 30,62 50,32 66,42 86,14' fill='none' stroke='%238CA9C6' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='86' cy='14' r='6' fill='%23E5484D'/%3E%3C/svg%3E">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&family=Spectral:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
 
   <style>
     :root {
-      --bg: #020617;
-      --card: #111827;
-      --panel: #0b1220;
-      --text: #e5e7eb;
-      --muted: rgba(229, 231, 235, 0.6);
-      --accent1: #6366f1;
-      --accent2: #8b5cf6;
-      --green: #34d399;
-      --border: rgba(99, 102, 241, 0.18);
+      /* Фирменная палитра INVEST MIND (рефреш 2026): графитовая база, стил-блю акцент.
+         Те же значения, что в reports/anthropic-ipo.html и video/README.md. */
+      --bg: #070A0E;
+      --card: #171E27;
+      --panel: #0F141A;
+      --text: #EAF0F5;
+      --muted: rgba(234, 240, 245, 0.6);
+      --accent: #8CA9C6;       /* акцент и первый цвет данных */
+      --accent-2: #556C86;     /* второй цвет данных — сравнения */
+      --on-accent: #070A0E;    /* текст на акцентной заливке */
+      --green: #3FB58A;
+      --amber: #D6A24C;
+      --red: #E5484D;
+      --border: rgba(140, 169, 198, 0.18);
     }
 
     * { box-sizing: border-box; }
@@ -42,8 +48,9 @@
       border-bottom: 1px solid var(--border);
     }
 
-    header h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.5px; }
-    header .sub { color: var(--accent2); font-size: 13px; letter-spacing: 3px; text-transform: uppercase; font-weight: 600; }
+    header h1 { margin: 0; font-family: 'Spectral', Georgia, serif; font-size: 30px; font-weight: 600; letter-spacing: -0.3px; }
+    header h1 em { font-style: italic; font-weight: 500; color: var(--accent); }
+    header .sub { color: var(--accent); font-size: 13px; letter-spacing: 3px; text-transform: uppercase; font-weight: 600; }
     header .links { margin-left: auto; }
     header .links a { color: var(--muted); text-decoration: none; font-size: 14px; margin-left: 18px; }
     header .links a:hover { color: var(--text); }
@@ -51,7 +58,8 @@
 
     main { padding: 28px 32px 64px; max-width: 1400px; margin: 0 auto; }
 
-    h2 { font-size: 18px; font-weight: 600; margin: 36px 0 16px; }
+    h2 { font-family: 'Spectral', Georgia, serif; font-size: 22px; font-weight: 600; margin: 36px 0 16px; }
+    h2 .hint, h2 .btn { font-family: 'Inter', system-ui, sans-serif; }
     h2 .hint { font-weight: 400; font-size: 13px; color: var(--muted); margin-left: 10px; }
 
     /* КОНВЕЙЕР */
@@ -80,11 +88,11 @@
       justify-content: space-between;
     }
 
-    .column h3 .count { color: var(--accent2); }
+    .column h3 .count { color: var(--accent); }
 
     .item {
       background: var(--card);
-      border: 1px solid rgba(229,231,235,0.07);
+      border: 1px solid rgba(234,240,245,0.07);
       border-radius: 12px;
       padding: 12px 14px;
       margin-bottom: 10px;
@@ -98,22 +106,22 @@
       font-size: 11px;
       padding: 3px 9px;
       border-radius: 999px;
-      border: 1px solid rgba(229,231,235,0.2);
+      border: 1px solid rgba(234,240,245,0.2);
       color: var(--muted);
       cursor: pointer;
       user-select: none;
     }
 
     .badge.on {
-      background: linear-gradient(135deg, var(--accent1), var(--accent2));
+      background: var(--accent);
       border-color: transparent;
-      color: #fff;
+      color: var(--on-accent);
     }
 
     .item .controls { margin-top: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
 
     .item .controls button {
-      background: rgba(229,231,235,0.06);
+      background: rgba(234,240,245,0.06);
       border: none;
       color: var(--muted);
       border-radius: 8px;
@@ -122,7 +130,7 @@
       font-size: 13px;
     }
 
-    .item .controls button:hover { color: var(--text); background: rgba(229,231,235,0.12); }
+    .item .controls button:hover { color: var(--text); background: rgba(234,240,245,0.12); }
     .item .controls .del { margin-left: auto; }
 
     .adder { display: flex; gap: 10px; margin-bottom: 18px; }
@@ -138,11 +146,11 @@
       font-family: inherit;
     }
 
-    .adder input::placeholder { color: rgba(229,231,235,0.35); }
+    .adder input::placeholder { color: rgba(234,240,245,0.35); }
 
     .btn {
-      background: linear-gradient(135deg, var(--accent1), var(--accent2));
-      color: #fff;
+      background: var(--accent);
+      color: var(--on-accent);
       border: none;
       border-radius: 12px;
       padding: 12px 24px;
@@ -156,7 +164,7 @@
     .btn:hover { transform: translateY(-1px); }
     .btn:active { transform: scale(0.97); }
     .btn.small { padding: 8px 16px; font-size: 13px; }
-    .btn.ghost { background: rgba(229,231,235,0.1); }
+    .btn.ghost { background: rgba(234,240,245,0.1); color: var(--text); }
 
     /* МЕТРИКИ */
     .metrics {
@@ -186,7 +194,7 @@
     .metric-form input {
       width: 120px;
       background: var(--card);
-      border: 1px solid rgba(229,231,235,0.1);
+      border: 1px solid rgba(234,240,245,0.1);
       border-radius: 10px;
       color: var(--text);
       padding: 8px 12px;
@@ -205,7 +213,7 @@
       min-height: 320px;
     }
 
-    .empty { color: rgba(229,231,235,0.35); font-size: 14px; padding: 8px 6px; }
+    .empty { color: rgba(234,240,245,0.35); font-size: 14px; padding: 8px 6px; }
 
     /* Темп роста против цели из стратегии */
     .pace { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 16px; }
@@ -217,7 +225,7 @@
     .pace .val { font-size: 26px; font-weight: 800; letter-spacing: -0.5px; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
     .pace .sub { font-size: 12px; color: var(--muted); line-height: 1.45; }
     .pace .ok { color: var(--green); }
-    .pace .low { color: #f59e0b; }
+    .pace .low { color: var(--amber); }
 
     /* МАТЕРИАЛЫ */
     .materials { display: grid; gap: 12px; }
@@ -230,55 +238,55 @@
     }
     .rcard {
       background: var(--card);
-      border: 1px solid rgba(229,231,235,0.07);
-      border-left: 3px solid var(--accent1);
+      border: 1px solid rgba(234,240,245,0.07);
+      border-left: 3px solid var(--accent);
       border-radius: 12px;
       padding: 14px 16px;
       display: flex; flex-direction: column; gap: 8px;
     }
-    .rcard .rrank { color: var(--accent2); font-weight: 700; font-size: 12px; letter-spacing: .04em; }
+    .rcard .rrank { color: var(--accent); font-weight: 700; font-size: 12px; letter-spacing: .04em; }
     .rcard .rtitle { font-size: 15px; line-height: 1.4; font-weight: 600; }
-    .rcard .rwhy { font-size: 13px; line-height: 1.5; color: var(--muted, #a9a49a); }
+    .rcard .rwhy { font-size: 13px; line-height: 1.5; color: var(--muted, #9AA8B6); }
     .rcard .rnums { font-size: 12.5px; line-height: 1.5; color: var(--text); opacity: .9; }
     .rcard .rangle { font-size: 12.5px; line-height: 1.5; }
-    .rcard .rangle b { color: var(--accent2); }
+    .rcard .rangle b { color: var(--accent); }
     .rscores { display: flex; gap: 6px; flex-wrap: wrap; }
-    .rscore { font-size: 11px; padding: 3px 8px; border-radius: 999px; background: rgba(191,160,106,0.12); color: var(--accent2); }
-    .rconf { font-size: 11.5px; color: var(--muted, #a9a49a); }
+    .rscore { font-size: 11px; padding: 3px 8px; border-radius: 999px; background: rgba(140,169,198,0.12); color: var(--accent); }
+    .rconf { font-size: 11.5px; color: var(--muted, #9AA8B6); }
     .rsrc { display: flex; gap: 10px; flex-wrap: wrap; }
-    .rsrc a { font-size: 11.5px; color: var(--accent2); text-decoration: none; opacity: .85; }
+    .rsrc a { font-size: 11.5px; color: var(--accent); text-decoration: none; opacity: .85; }
     .rsrc a:hover { opacity: 1; text-decoration: underline; }
     .rcard .rfoot { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 2px; }
-    .rmeta { font-size: 11px; color: var(--muted, #a9a49a); margin: -4px 0 6px; }
+    .rmeta { font-size: 11px; color: var(--muted, #9AA8B6); margin: -4px 0 6px; }
     /* Переключатель прогонов: радар копит историю, а не перезаписывает себя */
     .rruns { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 0 0 8px; }
-    .rruns .lbl { font-size: 11px; color: var(--muted, #a9a49a); margin-right: 2px; }
+    .rruns .lbl { font-size: 11px; color: var(--muted, #9AA8B6); margin-right: 2px; }
     .rruns button {
       font-size: 11.5px; padding: 4px 10px; border-radius: 999px; cursor: pointer;
-      background: transparent; color: var(--muted, #a9a49a);
-      border: 1px solid rgba(229,231,235,0.14);
+      background: transparent; color: var(--muted, #9AA8B6);
+      border: 1px solid rgba(234,240,245,0.14);
     }
     .rruns button:hover { color: var(--text); }
-    .rruns button.on { background: rgba(191,160,106,0.14); color: var(--accent2); border-color: transparent; }
+    .rruns button.on { background: rgba(140,169,198,0.14); color: var(--accent); border-color: transparent; }
     /* Непросмотренный промежуток между прогонами — честно показываем, а не молчим */
     .rgap {
       font-size: 12px; line-height: 1.5; margin: 0 0 10px; padding: 8px 12px;
-      border-radius: 10px; border-left: 3px solid #d6a24c;
+      border-radius: 10px; border-left: 3px solid var(--amber);
       background: rgba(214,162,76,0.09); color: var(--text);
     }
     .rbadges { display: flex; gap: 6px; flex-wrap: wrap; }
     .rdev, .rinq {
       font-size: 11px; padding: 3px 8px; border-radius: 999px; font-weight: 600;
     }
-    .rdev { background: rgba(63,181,138,0.14); color: #3fb58a; }
-    .rinq { background: rgba(229,231,235,0.09); color: var(--muted, #a9a49a); }
+    .rdev { background: rgba(63,181,138,0.14); color: var(--green); }
+    .rinq { background: rgba(234,240,245,0.09); color: var(--muted, #9AA8B6); }
     .rcard .rchanged { font-size: 12.5px; line-height: 1.5; }
-    .rcard .rchanged b { color: #3fb58a; }
+    .rcard .rchanged b { color: var(--green); }
 
     /* ПРОСМОТР ТЕКСТА */
     .viewer {
       position: fixed; inset: 0; z-index: 50;
-      background: rgba(2, 6, 23, 0.85);
+      background: rgba(7, 10, 14, 0.85);
       display: flex; align-items: center; justify-content: center;
       padding: 20px;
     }
@@ -295,7 +303,7 @@
     .viewer-head {
       display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
       padding: 16px 20px;
-      border-bottom: 1px solid rgba(229,231,235,0.08);
+      border-bottom: 1px solid rgba(234,240,245,0.08);
       font-weight: 600; font-size: 15px;
     }
 
@@ -321,7 +329,7 @@
 <body>
   <header>
     <span class="sub">Invest Mind</span>
-    <h1>Центр управления личным брендом</h1>
+    <h1>Центр управления <em>личным брендом</em></h1>
     <nav class="links">
       <a href="https://t.me/INVESTMIND_pro" target="_blank" rel="noopener">Telegram-канал</a>
       <a href="#" onclick="exportData(); return false;">⬇ Экспорт данных</a>
@@ -614,18 +622,18 @@
       const data = {
         labels: tl.map(r => ruDate(r.iso) + (years.size > 1 ? '.' + r.iso.slice(2, 4) : '')),
         datasets: [
-          cfgLine('Telegram', 'tg', '#6366f1'),
-          cfgLine('LinkedIn', 'li', '#8b5cf6'),
-          cfgLine('Instagram', 'ig', '#ec4899'),
-          cfgLine('YouTube', 'yt', '#f59e0b'),
+          cfgLine('Telegram', 'tg', '#8CA9C6'),
+          cfgLine('LinkedIn', 'li', '#556C86'),
+          cfgLine('Instagram', 'ig', '#D6A24C'),
+          cfgLine('YouTube', 'yt', '#E5484D'),
         ],
       };
       const opts = {
         responsive: true,
-        plugins: { legend: { labels: { color: '#e5e7eb' } } },
+        plugins: { legend: { labels: { color: '#EAF0F5' } } },
         scales: {
-          x: { ticks: { color: 'rgba(229,231,235,0.6)' }, grid: { color: 'rgba(229,231,235,0.07)' } },
-          y: { ticks: { color: 'rgba(229,231,235,0.6)' }, grid: { color: 'rgba(229,231,235,0.07)' } },
+          x: { ticks: { color: 'rgba(234,240,245,0.6)' }, grid: { color: 'rgba(234,240,245,0.07)' } },
+          y: { ticks: { color: 'rgba(234,240,245,0.6)' }, grid: { color: 'rgba(234,240,245,0.07)' } },
         },
       };
       if (chart) { chart.data = data; chart.update(); }
