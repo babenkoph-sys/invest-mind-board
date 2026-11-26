@@ -275,6 +275,37 @@
       background: rgba(214,162,76,0.09); color: var(--text);
     }
     .rbadges { display: flex; gap: 6px; flex-wrap: wrap; }
+    /* Американский публичный рынок за неделю — блок прогона радара (us_market) */
+    .usm {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      padding: 16px 18px; margin: 0 0 14px;
+    }
+    .usm h3 { margin: 0 0 4px; font-family: 'Spectral', Georgia, serif; font-size: 19px; font-weight: 600; }
+    .usm h3 span { font-family: 'Inter', system-ui, sans-serif; font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 8px; }
+    .usm .uhead { font-size: 13.5px; line-height: 1.5; color: var(--text); margin: 0 0 12px; }
+    .usm .utiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin-bottom: 12px; }
+    .usm .ut { background: var(--card); border-radius: 10px; padding: 9px 11px; }
+    .usm .ut .l { font-size: 11px; color: var(--muted); }
+    .usm .ut .v { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; margin: 2px 0; }
+    .usm .ut .c { font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--muted); }
+    .usm .ut .c .up { color: var(--green); } .usm .ut .c .dn { color: var(--red); }
+    .usm .ut .n { font-size: 11px; color: var(--muted); line-height: 1.4; margin-top: 3px; }
+    .usm .uhot {
+      background: var(--card); border-radius: 10px; padding: 11px 13px; margin: 0 0 12px;
+      border-left: 3px solid var(--red);
+    }
+    .usm .uhot .k { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--red); }
+    .usm .uhot .t { font-size: 15px; font-weight: 700; line-height: 1.4; margin: 3px 0 5px; }
+    .usm .uhot .w { font-size: 12.5px; line-height: 1.55; }
+    .usm .uhot .y { font-size: 12.5px; line-height: 1.55; margin-top: 4px; color: var(--muted); }
+    .usm .usec { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); margin: 10px 0 6px; }
+    .usm table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+    .usm td, .usm th { text-align: left; padding: 5px 8px 5px 0; border-bottom: 1px solid rgba(234,240,245,0.07); vertical-align: top; }
+    .usm th { font-weight: 600; color: var(--muted); font-size: 11px; }
+    .usm .utxt { font-size: 12.5px; line-height: 1.55; }
+    .usm .utake { font-size: 13px; line-height: 1.55; margin-top: 10px; padding-left: 10px; border-left: 3px solid var(--accent); }
+    .usm .uconf { font-size: 11px; color: var(--muted); margin-top: 8px; line-height: 1.45; }
+    .usm .tablewrap { overflow-x: auto; }
     .rdev, .rinq {
       font-size: 11px; padding: 3px 8px; border-radius: 999px; font-weight: 600;
     }
@@ -948,6 +979,76 @@
     let radarShown = null;   // какой прогон открыт сейчас
     const radarCache = {};
 
+    // Блок «Американский публичный рынок» прогона радара (поле us_market)
+    function renderUsMarket(m) {
+      const el = document.createElement('div');
+      el.className = 'usm';
+      const ruMonths = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+      const d = s => { const [y, mo, dd] = String(s).split('-').map(Number); return { y, mo, dd }; };
+      let period = '';
+      if (m.period_from && m.period_to) {
+        const a = d(m.period_from), b = d(m.period_to);
+        period = a.mo === b.mo && a.y === b.y
+          ? a.dd + '–' + b.dd + ' ' + ruMonths[b.mo - 1] + ' ' + b.y
+          : a.dd + ' ' + ruMonths[a.mo - 1] + ' — ' + b.dd + ' ' + ruMonths[b.mo - 1] + ' ' + b.y;
+      }
+      // знак изменения красим: минус — красным, плюс — зелёным
+      const tone = v => { const t = String(v || '').trim(); return /^[−-]\s*\d/.test(t) ? 'dn' : /^\+/.test(t) ? 'up' : ''; };
+      const known = v => v && !/^(н\/д|n\/a|—|-)$/i.test(String(v).trim());
+      let html = '<h3>Американский публичный рынок<span>' + esc(period) + '</span></h3>';
+      if (m.headline) html += '<div class="uhead">' + esc(m.headline) + '</div>';
+      if (Array.isArray(m.metrics) && m.metrics.length) {
+        html += '<div class="utiles">';
+        m.metrics.forEach(x => {
+          html += '<div class="ut"><div class="l">' + esc(x.label || '') + '</div><div class="v">' + esc(x.value || '') + '</div><div class="c">';
+          if (known(x.week)) html += '<span class="' + tone(x.week) + '">' + esc(x.week) + '</span> за неделю';
+          if (known(x.ytd)) html += (known(x.week) ? ' · ' : '') + '<span class="' + tone(x.ytd) + '">' + esc(x.ytd) + '</span> с начала года';
+          html += '</div>' + (x.note ? '<div class="n">' + esc(x.note) + '</div>' : '') + '</div>';
+        });
+        html += '</div>';
+      }
+      const hot = m.hot_news || {};
+      if (hot.title) {
+        html += '<div class="uhot"><div class="k">Главная новость недели' + (hot.date ? ' · ' + esc(hot.date) : '') + '</div>'
+          + '<div class="t">' + esc(hot.title) + '</div>'
+          + (hot.what ? '<div class="w">' + esc(hot.what) + '</div>' : '')
+          + (hot.why ? '<div class="y"><b>Почему важно:</b> ' + esc(hot.why) + '</div>' : '') + '</div>';
+      }
+      const ipo = m.ipo || {};
+      if (ipo.summary || (ipo.deals || []).length) {
+        html += '<div class="usec">IPO недели</div>';
+        if (ipo.summary) html += '<div class="utxt">' + esc(ipo.summary) + '</div>';
+        if ((ipo.deals || []).length) {
+          html += '<div class="tablewrap"><table><tr><th>Компания</th><th>Привлечено</th><th>Цена</th><th>1-й день</th><th>К цене IPO</th></tr>';
+          ipo.deals.forEach(x => {
+            html += '<tr><td>' + esc(x.company || '') + (x.ticker ? ' <span style="color:var(--muted)">' + esc(x.ticker) + '</span>' : '') + '</td><td>'
+              + esc(x.raised || '') + '</td><td>' + esc(x.pricing || '') + '</td><td class="' + tone(x.day1) + '">' + esc(x.day1 || '')
+              + '</td><td>' + esc(x.to_date || '') + '</td></tr>';
+          });
+          html += '</table></div>';
+        }
+        if (ipo.next_week) html += '<div class="utxt" style="margin-top:6px"><b>Дальше:</b> ' + esc(ipo.next_week) + '</div>';
+      }
+      if ((m.watch || []).length) {
+        html += '<div class="usec">Под наблюдением</div><div class="tablewrap"><table><tr><th>Тикер</th><th>Цена IPO</th><th>Сейчас</th><th>К IPO</th><th>Что важно</th></tr>';
+        m.watch.forEach(x => {
+          html += '<tr><td><b>' + esc(x.ticker || '') + '</b> ' + esc(x.company || '') + '</td><td>' + esc(x.ipo_price || '') + '</td><td>'
+            + esc(x.last || '') + '</td><td>' + esc(x.vs_ipo || '') + '</td><td>' + esc(x.note || '') + '</td></tr>';
+        });
+        html += '</table></div>';
+      }
+      if (m.takeaway) html += '<div class="utake"><b>Вывод.</b> ' + esc(m.takeaway) + '</div>';
+      if (m.confidence) html += '<div class="uconf">' + esc(m.confidence) + '</div>';
+      if ((m.sources || []).length) {
+        html += '<div class="rsrc" style="margin-top:6px">' + m.sources.filter(x => /^https?:\/\//.test(x.url || '')).map(x => {
+          let host = ''; try { host = new URL(x.url).hostname.replace(/^www\./, ''); } catch {}
+          return '<a href="' + esc(x.url).replace(/"/g, '&quot;') + '" target="_blank" rel="noopener">' + esc(host) + (x.date ? ' · ' + esc(x.date) : '') + '</a>';
+        }).join('') + '</div>';
+      }
+      el.innerHTML = html;
+      return el;
+    }
+
     async function loadRadar(run) {
       if (!localStorage.getItem(LS_TOKEN)) return;
       const box = document.getElementById('radar');
@@ -1014,6 +1115,8 @@
           + '. События этих дней радар не проверял.';
         box.appendChild(g);
       }
+
+      if (data.us_market) box.appendChild(renderUsMarket(data.us_market));
 
       const grid = document.createElement('div');
       grid.className = 'radar-grid';
