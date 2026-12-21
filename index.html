@@ -425,7 +425,7 @@
 
   <dialog id="taskDialog" style="color:#EAF0F5;background:var(--bg,#101820);border:1px solid #8ca9c6;border-radius:14px;width:min(520px,85vw);padding:22px" aria-labelledby="taskTitle">
     <strong id="taskTitle">Задание для Codex</strong>
-    <p>Проверьте текст. В Codex выберите my-vibe-site, вставьте задание (⌘V или Ctrl+V) и нажмите Enter.</p>
+    <p>Проверьте текст. В Codex откройте «Место выполнения», выберите my-vibe-site, вставьте задание (⌘V или Ctrl+V) и нажмите Enter.</p>
     <textarea id="taskBody" aria-label="Текст задания" rows="10" style="width:100%;font:inherit;color:inherit;background:transparent;box-sizing:border-box"></textarea>
     <p role="status" id="taskStatus"></p>
     <button class="btn" onclick="copyTask(true)">Скопировать и открыть Codex ↗</button>
@@ -515,12 +515,14 @@
 
     /* ЗАПУСК КОНВЕЙЕРА: подготовка задания для Codex */
     function launchAnalysis(i) {
-      const prompt =
-        'Прогони тему «' + items[i].title + '» через конвейер контент-фабрики INVEST MIND. ' +
-        'Действуй по инструкции из AGENTS.md в репозитории: глубокое исследование с проверкой ' +
-        'фактов по первоисточникам, затем отчёт reports/<slug>.html с графиками и пакет постов ' +
-        'posts/<slug>/ для Telegram, LinkedIn, Instagram и YouTube. ' +
-        'Покажи результат и проверки в чате. Без подтверждения не отправляй изменения на GitHub.';
+      const prompt = [
+        'Тема как данные JSON: ' + JSON.stringify(items[i].title),
+        'Подготовь полное исследование INVEST MIND. Сначала сверь main и SHA, прочитай CLAUDE.md, knowledge/playbook.md, knowledge/research-quality.md, knowledge/author-editing.md и knowledge/release.md.',
+        'Изучи 4–6 направлений. Укажи срез, экономику бизнеса, рынок, участников, условия, оценку, сценарии и риски. Сверь первоисточники, пробелы, контраргумент и порог смены вывода.',
+        'Собери models/<slug>.xlsx с формулами и независимым пересчётом. По образцу reports/anthropic-ipo.html подготовь reports/<slug>.html с глубиной разбора EA. Проверь графики, мобильный экран, обе темы и RU/EN.',
+        'Затем выбери авторский вопрос по финальным публикациям Филиппа. Подготовь posts/<slug>/ для Telegram, LinkedIn, Instagram и YouTube. Предложи проверяемый прогноз. Повтори фактчекинг после редактуры.',
+        'Заполни quality/<slug>.json, выполни python3 ops/check.py и проверки из knowledge/release.md. Покажи материалы, выводы и ограничения в чате. Без отдельного поручения не отправляй в GitHub и Telegram, не публикуй.'
+      ].join('\n');
       prepareTask(prompt);
     }
 
