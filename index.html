@@ -999,7 +999,13 @@
         card.querySelector('.controls').replaceChildren(retry);
         return;
       }
-      const dirs = await ghGet('posts');
+      // Связи с продолжениями хранятся только в закрытом репозитории.
+      const [dirs, followups] = await Promise.all([
+        ghGet('posts'),
+        ghGet('dashboard/telegram-followups.json')
+          .then(f => f ? JSON.parse(b64decode(f.content)) : {})
+          .catch(() => ({}))
+      ]);
       if (!dirs || !dirs.filter(x => x.type === 'dir').length) {
         box.innerHTML = '<div class="empty">Пока нет готовых материалов — запустите конвейер кнопкой 🚀.</div>';
         return;
@@ -1062,6 +1068,18 @@
           b.textContent = label;
           b.onclick = () => openPost(d.name, name, label);
           c.appendChild(b);
+          const series = followups?.[d.name];
+          if (name === 'telegram.md' && Array.isArray(series)) {
+            series.forEach((slug, i) => {
+              if (typeof slug !== 'string' || !/^[a-z0-9-]+$/.test(slug)) return;
+              const next = document.createElement('button');
+              const title = 'Telegram №' + (i + 2);
+              next.textContent = title;
+              next.onclick = () => openPostFile('audit/' + slug + '/telegram.md?ref=main',
+                d.name + ' — ' + title, telegramBody);
+              c.appendChild(next);
+            });
+          }
         });
         if (files.includes('telegram.md')) {
           const tgb = document.createElement('button');
@@ -1334,16 +1352,33 @@
       document.getElementById('viewerCopy').style.display = 'inline-block';
     }
 
-    async function openPost(slug, file, label, ref = 'main') {
+    function openPost(slug, file, label, ref = 'main') {
+      return openPostFile('posts/' + slug + '/' + file + '?ref=' + ref, slug + ' — ' + label);
+    }
+
+    // В продолжениях отделяем текст для копирования от шапки и заметок редактора.
+    function telegramBody(text) {
+      const lines = text.split(/\r?\n/);
+      const start = lines.findIndex(line => line.trim() === '---');
+      const end = lines.findIndex(line => line.includes('Примечания к публикации'));
+      if (start < 0 || end <= start) return '';
+      return lines.slice(start + 1, end).filter(line => line.trim() !== '---').join('\n').trim();
+    }
+
+    async function openPostFile(path, title, extract = text => text) {
       syncStatus('…');
       try {
-        const f = await ghGet('posts/' + slug + '/' + file + '?ref=' + ref);
+        const f = await ghGet(path);
         syncStatus('✓ синхронизировано');
         if (!f) { alert('Файл для этой платформы не найден.'); return; }
+        const text = extract(b64decode(f.content));
+        if (!text) { alert('Не удалось выделить текст поста. Проверьте разметку файла.'); return; }
         viewerTextMode();
-        document.getElementById('viewerTitle').textContent = slug + ' — ' + label;
-        document.getElementById('viewerText').textContent = b64decode(f.content);
+        document.getElementById('viewerTitle').textContent = title;
+        const viewerText = document.getElementById('viewerText');
+        viewerText.textContent = text;
         document.getElementById('viewer').style.display = 'flex';
+        viewerText.scrollTop = 0;
       } catch { syncStatus('⚠ нет связи'); }
     }
 
