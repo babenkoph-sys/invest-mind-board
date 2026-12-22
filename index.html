@@ -354,6 +354,30 @@
       .metrics { grid-template-columns: 1fr; }
       main, header { padding-left: 18px; padding-right: 18px; }
     }
+    #featured { padding:18px; border-left:3px solid var(--accent); }
+    #featured small { color:var(--accent); font-weight:600; }
+    #featured h2 { margin:8px 0 16px; }
+    #featured .controls button { min-height:44px; padding:10px 14px; font-size:14px; }
+    #featured .controls button:first-child { background:var(--accent); color:var(--on-accent); font-weight:600; }
+    #reportDialog { padding:0; width:min(1200px,100%); max-width:100%; height:96vh; height:96dvh; max-height:100%; border:0; background:var(--panel); color:var(--text); }
+    #reportDialog[open] { display:flex; flex-direction:column; }
+    #reportDialog::backdrop { background:rgba(7,10,14,.9); }
+    body:has(#reportDialog[open]) { overflow:hidden; }
+    #reportDialog iframe { width:100%; flex:1; min-height:0; border:0; }
+    #reportDialog p { margin:0 12px; }
+    #reportDialog .btn { align-self:flex-end; margin:8px 12px; min-height:44px; }
+    @media (max-width:600px) {
+      header .links { display:flex; flex-wrap:wrap; gap:14px; margin:0; }
+      header .links a, #syncStatus { margin:0; }
+      .adder input { min-width:0; font-size:16px; }
+      .radar-grid, .metrics { grid-template-columns:minmax(0,1fr); }
+      .chart-wrap canvas { max-width:100%; }
+      .viewer pre { overflow-wrap:anywhere; font-size:16px; }
+      .viewer { padding:8px; }
+      #featured .controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+      #featured .controls button { padding:8px; }
+      #reportDialog { height:100dvh; }
+    }
   </style>
 </head>
 
@@ -372,6 +396,16 @@
   </header>
 
   <main>
+    <section class="item" id="featured" hidden>
+      <small></small>
+      <h2></h2>
+      <div class="controls"></div>
+    </section>
+    <dialog id="reportDialog" aria-label="Аналитический отчёт">
+      <button class="btn small" onclick="this.parentElement.close()">Закрыть</button>
+      <p role="status"></p>
+      <iframe sandbox="allow-scripts allow-popups" referrerpolicy="no-referrer" hidden></iframe>
+    </dialog>
     <h2>Контент-конвейер <span class="hint">🚀 Анализ подготовит задание для запуска в Codex.</span></h2>
 
     <div class="adder">
@@ -890,9 +924,81 @@
     };
     const FILE_ORDER = Object.keys(FILE_LABELS);
 
+    // Конкретный выпуск из приватного репозитория. Все файлы берём из одного снимка.
+    async function loadFeatured() {
+      const file = await ghGet('dashboard/featured.json');
+      if (!file) return new Set();
+      const issue = JSON.parse(b64decode(file.content));
+      const {slug, revision, title, asOf, replaces} = issue;
+      if (!/^[a-z0-9-]+$/.test(slug) || !/^[0-9a-f]{40}$/.test(revision) || !Array.isArray(replaces)) throw Error('Неверный выпуск');
+      const card = document.getElementById('featured');
+      card.querySelector('h2').textContent = title;
+      card.querySelector('small').textContent = 'Последний разбор · ' + asOf;
+      const actions = card.querySelector('.controls');
+      actions.replaceChildren();
+      function add(label, action) {
+        const button = document.createElement('button');
+        button.textContent = label;
+        button.onclick = action;
+        actions.append(button);
+      }
+      add('Читать отчёт', () => readFeatured(issue));
+      add('Telegram', () => openPost(slug, 'telegram.md', 'Telegram', revision));
+      add('Модель Excel', () => downloadModel(slug, revision));
+      add('Скачать отчёт', () => downloadReport(slug, revision));
+      card.hidden = false;
+      const files = await ghGet('posts/' + slug + '?ref=' + revision).catch(() => null);
+      for (const name of FILE_ORDER) {
+        if (name !== 'telegram.md' && files?.some(f => f.name === name)) {
+          add(FILE_LABELS[name], () => openPost(slug, name, FILE_LABELS[name], revision));
+        }
+      }
+      return new Set([slug, ...replaces]);
+    }
+
+    async function readFeatured({slug, title, revision}) {
+      const dialog = document.getElementById('reportDialog');
+      const frame = dialog.querySelector('iframe');
+      const status = dialog.querySelector('p');
+      frame.title = title;
+      frame.hidden = true;
+      status.textContent = 'Загрузка отчёта…';
+      dialog.showModal();
+      let closed = false;
+      dialog.onclose = () => { closed = true; frame.removeAttribute('srcdoc'); };
+      try {
+        const file = await ghGet('reports/' + slug + '.html?ref=' + revision);
+        if (!file) throw Error();
+        const data = file.encoding === 'none' ? await ghBlob(file.sha) : file;
+        if (closed) return;
+        const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
+        frame.srcdoc = '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy +
+          '"><meta name="referrer" content="no-referrer">' + b64decode(data.content)
+            .replace(/^\s*<!doctype html>/i,'')
+            .replace(/<a href="https:/gi, '<a target="_blank" rel="noopener noreferrer" href="https:');
+        status.textContent = '';
+        frame.hidden = false;
+      } catch {
+        if (!closed) status.textContent = 'Не удалось открыть отчёт. Проверьте подключение и повторите попытку.';
+      }
+    }
+
     async function loadMaterials() {
       if (!localStorage.getItem(LS_TOKEN)) return;
       const box = document.getElementById('materials');
+      let archived;
+      try {
+        archived = await loadFeatured();
+      } catch {
+        const card = document.getElementById('featured');
+        card.hidden = false;
+        card.querySelector('small').textContent = 'Материалы не загрузились. Проверьте синхронизацию.';
+        const retry = document.createElement('button');
+        retry.textContent = 'Повторить';
+        retry.onclick = loadMaterials;
+        card.querySelector('.controls').replaceChildren(retry);
+        return;
+      }
       const dirs = await ghGet('posts');
       if (!dirs || !dirs.filter(x => x.type === 'dir').length) {
         box.innerHTML = '<div class="empty">Пока нет готовых материалов — запустите конвейер кнопкой 🚀.</div>';
@@ -919,7 +1025,7 @@
           if (f.name.endsWith('.xlsx')) modelSlugs.add(f.name.replace(/\.xlsx$/, ''));
         });
       } catch {}
-      const posts = dirs.filter(x => x.type === 'dir');
+      const posts = dirs.filter(x => x.type === 'dir' && !archived.has(x.name));
       // содержимое папок тем — параллельно: показываем только те файлы, которые реально есть
       const listings = await Promise.all(posts.map(d => ghGet('posts/' + d.name).catch(() => null)));
       box.innerHTML = '';
@@ -1228,10 +1334,10 @@
       document.getElementById('viewerCopy').style.display = 'inline-block';
     }
 
-    async function openPost(slug, file, label) {
+    async function openPost(slug, file, label, ref = 'main') {
       syncStatus('…');
       try {
-        const f = await ghGet('posts/' + slug + '/' + file);
+        const f = await ghGet('posts/' + slug + '/' + file + '?ref=' + ref);
         syncStatus('✓ синхронизировано');
         if (!f) { alert('Файл для этой платформы не найден.'); return; }
         viewerTextMode();
@@ -1278,10 +1384,10 @@
     }
 
     // сохранить отчёт файлом (без Ctrl+S)
-    async function downloadReport(slug) {
+    async function downloadReport(slug, ref = 'main') {
       syncStatus('…');
       try {
-        const f = await ghGet('reports/' + slug + '.html');
+        const f = await ghGet('reports/' + slug + '.html?ref=' + ref);
         syncStatus('✓ синхронизировано');
         if (!f) { alert('Отчёт не найден.'); return; }
         const blob = new Blob([b64decode(f.content)], { type: 'text/html' });
@@ -1294,10 +1400,10 @@
     }
 
     // книга расчётов models/<slug>.xlsx: скачиваем как файл (Excel в браузере не показать)
-    async function downloadModel(slug) {
+    async function downloadModel(slug, ref = 'main') {
       syncStatus('загрузка книги расчётов…');
       try {
-        const meta = await ghGet('models/' + slug + '.xlsx');
+        const meta = await ghGet('models/' + slug + '.xlsx?ref=' + ref);
         if (!meta) { alert('Книга расчётов для этой темы ещё не собрана.'); syncStatus('✓ синхронизировано'); return; }
         const blobJson = await ghBlob(meta.sha);
         const blob = new Blob([b64ToBytes(blobJson.content)],
