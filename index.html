@@ -1237,14 +1237,14 @@
               next.onclick = () => openPostFile('audit/' + slug + '/telegram.md?ref=main',
                 d.name + ' — ' + title, telegramBody);
               c.appendChild(next);
-              for (const [kind,label] of [['chart','График'],['poll','Опрос']]) {
+              for (const [kind,label,suffix] of [['chart','График',''],['chartEn','График','-en'],['poll','Опрос','']]) {
                 if (entry[kind] !== true) continue;
                 const extra = document.createElement('button');
-                extra.textContent = label + ' №' + (i + 2);
+                extra.textContent = label + ' №' + (i + 2) + (kind === 'chartEn' ? ' EN' : '');
                 const caption = d.name + ' — ' + extra.textContent;
-                extra.onclick = () => kind === 'chart'
-                  ? openChart('audit/' + slug + '/chart.png?ref=main',caption)
-                  : openPostFile('audit/' + slug + '/poll.md?ref=main',caption);
+                extra.onclick = () => kind === 'poll'
+                  ? openPostFile('audit/' + slug + '/poll.md?ref=main',caption)
+                  : openChart('audit/' + slug + '/chart' + suffix + '.png?ref=main',caption,slug + suffix + '.png');
                 c.appendChild(extra);
               }
             });
@@ -1629,7 +1629,7 @@
     }
 
     // показать модалку в текстовом режиме (скрыть видео)
-    async function openChart(path,title) {
+    async function openChart(path,title,filename) {
       try {
         const f = await ghGet(path);
         if (!f?.content) throw Error();
@@ -1645,7 +1645,7 @@
         img.hidden = false;
         const link = document.getElementById('viewerDownload');
         link.href = img.src;
-        link.download = path.split('/')[1] + '.png';
+        link.download = filename;
         link.style.display = 'inline-block';
         document.getElementById('viewer').style.display = 'flex';
       } catch { alert('Не удалось загрузить график. Проверьте доступ к GitHub.'); }
