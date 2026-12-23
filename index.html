@@ -305,6 +305,22 @@
     .usm .utxt { font-size: 12.5px; line-height: 1.55; }
     .usm .utake { font-size: 13px; line-height: 1.55; margin-top: 10px; padding-left: 10px; border-left: 3px solid var(--accent); }
     .usm .uconf { font-size: 11px; color: var(--muted); margin-top: 8px; line-height: 1.45; }
+    .coverage { margin: 18px 0; border-top: 1px solid var(--border); padding-top: 16px; overflow-wrap:anywhere; }
+    .coverage .cov-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:10px; margin:12px 0 16px; }
+    .coverage article, .coverage details { background:var(--card); padding:12px; border-radius:10px; font-size:13px; }
+    .coverage .cov-head,.coverage .cov-stats,.coverage .cov-links { display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; }
+    .coverage .cov-links { justify-content:flex-start; margin-top:8px; }
+    .coverage .cov-stats { margin:12px 0; font-variant-numeric:tabular-nums; }
+    .coverage .cov-stats b { display:block; font-size:16px; }
+    .coverage .up { color:var(--green); } .coverage .dn { color:var(--red); }
+    .coverage details { margin:6px 0; }
+    .coverage summary { cursor:pointer; font-weight:600; line-height:1.55; }
+    .coverage summary b { display:inline-block; min-width:125px; }
+    .coverage summary span,.coverage small { color:var(--muted); font-weight:400; }
+    .coverage summary strong { display:inline-block; margin-left:12px; font-weight:600; }
+    .coverage a, .coverage button { font:inherit; font-size:12px; padding:0; color:var(--accent); background:none; border:none; cursor:pointer; text-decoration:underline; text-underline-offset:3px; margin-right:8px; }
+    .coverage .cov-event { line-height:1.6; margin-top:8px; padding-top:8px; border-top:1px solid var(--border); }
+    @media(max-width:720px) { .coverage summary span,.coverage summary strong { display:block; margin:3px 0 0 16px; } }
     .usm .tablewrap { overflow-x: auto; }
     .rdev, .rinq {
       font-size: 11px; padding: 3px 8px; border-radius: 999px; font-weight: 600;
@@ -518,6 +534,7 @@
         <button class="btn small ghost" onclick="closeViewer()">Закрыть</button>
       </div>
       <pre id="viewerText"></pre>
+      <img id="viewerChart" hidden style="width:100%;max-height:70vh;object-fit:contain" alt="">
       <video id="viewerVideo" controls playsinline
         style="display:none; width:100%; max-height:70vh; background:#000; border-radius:0 0 16px 16px;"></video>
     </div>
@@ -709,7 +726,7 @@
         'Окно бери по правилу «без дыр»: от даты окончания прошлого прогона (самый свежий radar/<дата>.json) ' +
         'до сегодня, но не длиннее 6 недель; если перерыв был больше — заполни поле gap и скажи об этом прямо. ' +
         'Темы, которые уже были в прошлых прогонах, не выбрасывай: помечай полем followup и пиши, что изменилось. ' +
-        'Добавь блок us_market с hot_news по текущей схеме. Ранжируй по heat/novelty/fit, обнови radar/latest.json и датированную копию radar/<дата>.json, ' +
+        'Добавь блок us_market с hot_news и coverage по текущей схеме. Обнови тикеры из обзоров и события частных компаний по radar/README.md. Ранжируй по heat/novelty/fit, обнови radar/latest.json и датированную копию radar/<дата>.json, ' +
         'пришли краткий дайджест в чат. После моего подтверждения опубликуй радар в main, чтобы он появился на дашборде.';
       prepareTask(prompt);
     }
@@ -1211,7 +1228,8 @@
           c.appendChild(b);
           const series = followups?.[d.name];
           if (name === 'telegram.md' && Array.isArray(series)) {
-            series.forEach((slug, i) => {
+            series.forEach((entry, i) => {
+              const slug = typeof entry === 'string' ? entry : entry?.slug;
               if (typeof slug !== 'string' || !/^[a-z0-9-]+$/.test(slug)) return;
               const next = document.createElement('button');
               const title = 'Telegram №' + (i + 2);
@@ -1219,6 +1237,16 @@
               next.onclick = () => openPostFile('audit/' + slug + '/telegram.md?ref=main',
                 d.name + ' — ' + title, telegramBody);
               c.appendChild(next);
+              for (const [kind,label] of [['chart','График'],['poll','Опрос']]) {
+                if (entry[kind] !== true) continue;
+                const extra = document.createElement('button');
+                extra.textContent = label + ' №' + (i + 2);
+                const caption = d.name + ' — ' + extra.textContent;
+                extra.onclick = () => kind === 'chart'
+                  ? openChart('audit/' + slug + '/chart.png?ref=main',caption)
+                  : openPostFile('audit/' + slug + '/poll.md?ref=main',caption);
+                c.appendChild(extra);
+              }
             });
           }
         });
@@ -1288,8 +1316,96 @@
     let radarRuns = [];      // ['2026-08-08', '2026-07-05'] — новые первыми
     let radarShown = null;   // какой прогон открыт сейчас
     const radarCache = {};
+    let radarRequest = 0;
 
     // Блок «Американский публичный рынок» прогона радара (поле us_market)
+    function renderCoverage(c) {
+      const section = document.createElement('section');
+      section.className = 'coverage';
+      const add = (parent, tag, text='', cls='') => {
+        const node = document.createElement(tag);
+        node.textContent = text;
+        node.className = cls;
+        parent.append(node);
+        return node;
+      };
+      const date = s => s.split('-').reverse().join('.');
+      const link = (parent, label, url) => {
+        if (!/^https:\/\//.test(url || '')) return;
+        const a = add(parent,'a',label);
+        a.href = url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+      };
+      function review(parent,x) {
+        if (Number.isInteger(x.post)) link(parent,'Обзор №'+x.post,'https://t.me/INVESTMIND_pro/'+x.post);
+        if (/^[a-z0-9-]+$/.test(x.report || '') && (!x.revision || /^[a-f0-9]{40}$/.test(x.revision))) {
+          const btn = add(parent,'button','Разбор в Board');
+          btn.onclick = () => readFeatured({slug:x.report,title:x.company,revision:x.revision || 'main'});
+        }
+      }
+      const price = n => '$'+n.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:4});
+      const pct = (a,b) => b == null || a == null ? 'н/д' : (a/b-1).toLocaleString('ru-RU',{style:'percent',signDisplay:'exceptZero',minimumFractionDigits:2});
+      add(section,'h3','Компании из обзоров');
+      add(section,'div','Закрытие '+date(c.as_of)+' · за неделю к '+date(c.previous)+' · в долларах США','uconf');
+      const grid = add(section,'div','','cov-grid');
+      for (const x of c.public) {
+        const card = add(grid,'article');
+        const head = add(card,'div','','cov-head');
+        add(head,'b',x.ticker+' · '+x.company);
+        review(head,x);
+        const stats = add(card,'div','','cov-stats');
+        for (const [label,value] of [[x.venue,x.close == null ? 'н/д' : price(x.close)],['За неделю',pct(x.close,x.prior)],[x.ipo == null ? 'К IPO' : 'К IPO '+price(x.ipo),pct(x.close,x.ipo)]]) {
+          const col = add(stats,'div');
+          add(col,'small',label);
+          add(col,'b',value,value.startsWith('+')?'up':value.startsWith('-')?'dn':'');
+        }
+        add(card,'div',[x.note,x.missing].filter(Boolean).join(' '),'utxt');
+        const sources = add(card,'div','','cov-links');
+        for (const u of x.sources) link(sources,new URL(u).hostname.replace(/^www\./,''),u);
+      }
+      const types = {round:'Раунд',tranche:'Транш',tender:'Тендер',debt:'Долг',secondary:'Вторичная продажа'};
+      for (const secondary of [false,true]) {
+        const group = add(section,'div');
+        add(group,'div',secondary?'Другие сделки с капиталом':'Частные компании · раунды и транши','usec');
+        let total=0;
+        for (const x of c.private) {
+          const rows=x.events.filter(e=>['round','tranche'].includes(e.kind)!==secondary);
+          if (!rows.length) continue;
+          total++;
+          const detail = add(group,'details');
+          const summary = add(detail,'summary');
+          const e = rows[0];
+          add(summary,'b',x.company);
+          add(summary,'span',types[e.kind]+' · '+e.status+' · '+date(e.date));
+          add(summary,'strong','Сумма '+e.amount+' · оценка '+e.value);
+          const nav=add(detail,'div','','cov-links');
+          review(nav,x);
+          for (const event of rows) {
+            const row = add(detail,'div','','cov-event');
+            add(row,'b',date(event.date)+' · '+types[event.kind]+' · '+event.status);
+            add(row,'div','Сумма — '+event.amount+'. Оценка — '+event.value+'. '+event.note);
+            link(row,'Источник',event.url);
+            link(row,'Сверка',event.reference);
+          }
+        }
+        if (!total) group.remove();
+      }
+      if (c.deals?.length) {
+        const archive = add(section,'details');
+        add(archive,'summary','Поглощения и уход с биржи · '+c.deals.length);
+        for (const deal of c.deals) {
+          const item = add(archive,'div','','cov-event');
+          add(item,'b',deal.company+' · '+date(deal.date));
+          add(item,'div',deal.note);
+          review(item,deal);
+          link(item,'Источник',deal.url);
+          link(item,'Сверка',deal.reference);
+        }
+      }
+      return section;
+    }
+
     function renderUsMarket(m) {
       const el = document.createElement('div');
       el.className = 'usm';
@@ -1339,9 +1455,11 @@
         }
         if (ipo.next_week) html += '<div class="utxt" style="margin-top:6px"><b>Дальше:</b> ' + esc(ipo.next_week) + '</div>';
       }
-      if ((m.watch || []).length) {
+      const covered = new Set((m.coverage?.public || []).map(x=>x.ticker));
+      const watch = (m.watch || []).filter(x=>!covered.has(x.ticker));
+      if (watch.length) {
         html += '<div class="usec">Под наблюдением</div><div class="tablewrap"><table><tr><th>Тикер</th><th>Цена IPO</th><th>Сейчас</th><th>К IPO</th><th>Что важно</th></tr>';
-        m.watch.forEach(x => {
+        watch.forEach(x => {
           html += '<tr><td><b>' + esc(x.ticker || '') + '</b> ' + esc(x.company || '') + '</td><td>' + esc(x.ipo_price || '') + '</td><td>'
             + esc(x.last || '') + '</td><td>' + esc(x.vs_ipo || '') + '</td><td>' + esc(x.note || '') + '</td></tr>';
         });
@@ -1356,12 +1474,14 @@
         }).join('') + '</div>';
       }
       el.innerHTML = html;
+      if (m.coverage) el.insertBefore(renderCoverage(m.coverage),el.querySelector('.utake'));
       return el;
     }
 
     async function loadRadar(run) {
       if (!localStorage.getItem(LS_TOKEN)) return;
       const box = document.getElementById('radar');
+      const request = ++radarRequest;
 
       if (!radarRuns.length) {
         try {
@@ -1385,10 +1505,22 @@
           if (f && f.content) data = radarCache[path] = JSON.parse(b64decode(f.content));
         } catch {}
       }
+      if (request !== radarRequest) return;
       if (!data || !Array.isArray(data.topics) || !data.topics.length) {
         box.innerHTML = '<div class="empty">Радар пока пуст — нажмите «🔄 Задание для радара» выше, и после публикации здесь появятся горячие темы недели.</div>';
         return;
       }
+      // Архивный выпуск до появления встроенного coverage. Не подмешиваем в другие недели.
+      let supplementMissing = false;
+      if (data.generated === '2026-12-21' && data.us_market && !data.us_market.coverage) {
+        try {
+          const f = await ghGet('radar/coverage/' + data.generated + '.json?ref=main');
+          const c = JSON.parse(b64decode(f.content));
+          if (c.as_of !== data.us_market.period_to) throw Error();
+          data.us_market.coverage = c;
+        } catch { supplementMissing = true; }
+      }
+      if (request !== radarRequest) return;
       radarShown = target;
       box.innerHTML = '';
 
@@ -1426,7 +1558,20 @@
         box.appendChild(g);
       }
 
-      if (data.us_market) box.appendChild(renderUsMarket(data.us_market));
+      if (data.us_market) {
+        try {
+          box.appendChild(renderUsMarket(data.us_market));
+        } catch {
+          box.appendChild(renderUsMarket({...data.us_market,coverage:null}));
+          supplementMissing = true;
+        }
+        if (supplementMissing) {
+          const warning = document.createElement('div');
+          warning.className = 'rgap';
+          warning.textContent = 'Не удалось загрузить компании из обзоров. Открыта базовая сводка.';
+          box.appendChild(warning);
+        }
+      }
 
       const grid = document.createElement('div');
       grid.className = 'radar-grid';
@@ -1484,7 +1629,37 @@
     }
 
     // показать модалку в текстовом режиме (скрыть видео)
+    async function openChart(path,title) {
+      try {
+        const f = await ghGet(path);
+        if (!f?.content) throw Error();
+        viewerTextMode();
+        postForReview = null;
+        reviewField('Open').hidden = true;
+        document.getElementById('viewerText').style.display = 'none';
+        document.getElementById('viewerCopy').style.display = 'none';
+        document.getElementById('viewerTitle').textContent = title;
+        const img = document.getElementById('viewerChart');
+        img.src = URL.createObjectURL(new Blob([b64ToBytes(f.content)], {type:'image/png'}));
+        img.alt = title;
+        img.hidden = false;
+        const link = document.getElementById('viewerDownload');
+        link.href = img.src;
+        link.download = path.split('/')[1] + '.png';
+        link.style.display = 'inline-block';
+        document.getElementById('viewer').style.display = 'flex';
+      } catch { alert('Не удалось загрузить график. Проверьте доступ к GitHub.'); }
+    }
+
+    function clearChart() {
+      const img = document.getElementById('viewerChart');
+      if (img.hasAttribute('src')) URL.revokeObjectURL(img.src);
+      img.removeAttribute('src');
+      img.hidden = true;
+    }
+
     function viewerTextMode() {
+      clearChart();
       const v = document.getElementById('viewerVideo');
       v.pause(); v.removeAttribute('src'); v.load(); v.style.display = 'none';
       if (videoUrl) { URL.revokeObjectURL(videoUrl); videoUrl = null; }
@@ -1907,6 +2082,7 @@
     }
 
     function closeViewer() {
+      clearChart();
       postForReview = null;
       const v = document.getElementById('viewerVideo');
       v.pause(); v.removeAttribute('src'); v.load();
