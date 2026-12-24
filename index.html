@@ -1237,7 +1237,7 @@
               next.onclick = () => openPostFile('audit/' + slug + '/telegram.md?ref=main',
                 d.name + ' — ' + title, telegramBody);
               c.appendChild(next);
-              for (const [kind,label,suffix] of [['chart','График',''],['chartEn','График','-en'],['poll','Опрос','']]) {
+              for (const [kind,label,suffix] of [['diagram','Схема',''],['chart','График',''],['chartEn','График','-en'],['poll','Опрос','']]) {
                 if (entry[kind] !== true) continue;
                 const extra = document.createElement('button');
                 extra.textContent = label + ' №' + (i + 2) + (kind === 'chartEn' ? ' EN' : '');
