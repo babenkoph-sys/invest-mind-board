@@ -132,6 +132,7 @@
 
     .item .controls button:hover { color: var(--text); background: rgba(234,240,245,0.12); }
     .item .controls .del { margin-left: auto; }
+    .item .controls .deck-open { color:var(--accent); background:rgba(140,169,198,.12); font-weight:600; }
 
     .adder { display: flex; gap: 10px; margin-bottom: 18px; }
 
@@ -394,6 +395,42 @@
       #featured .controls button { padding:8px; }
       #reportDialog { height:100dvh; }
     }
+    /* Слайды загружаются из закрытого выпуска только при открытии. */
+    body:has(#deck[open]) { overflow:hidden; }
+    #deck { width:min(1400px,96vw); max-width:100%; max-height:96dvh; padding:0; border:1px solid var(--border);
+      border-radius:14px; color:var(--text); background:var(--panel); }
+    #deck::backdrop { background:rgba(7,10,14,.92); }
+    #deck .tools { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:10px 14px; }
+    #deck .tools strong { margin-right:auto; font-size:15px; overflow-wrap:anywhere; }
+    #deck .btn { min-height:40px; display:inline-flex; align-items:center; justify-content:center;
+      font-size:14px; padding:8px 13px; text-decoration:none; border-radius:8px; }
+    #deck .btn[hidden] { display:none; }
+    #deck button[aria-pressed=true] { color:var(--on-accent); background:var(--accent); }
+    #deck button:disabled { opacity:.4; cursor:default; }
+    #deckStage { overflow:auto; max-height:calc(96dvh - 191px); background:var(--bg); text-align:center; }
+    #deckImage { display:block; width:100%; max-height:inherit; object-fit:contain; cursor:zoom-in; }
+    #deckImage[hidden] { display:none; }
+    #deckStage.zoom #deckImage { width:max(155%,1280px); max-height:none; cursor:zoom-out; }
+    #deckStatus { margin:30px 12px; }
+    #deckCaption { margin:12px 16px 3px; font-size:16px; line-height:1.45; }
+    #deckCount { min-width:44px; text-align:center; font-variant-numeric:tabular-nums; }
+    #deckEdit { margin-left:auto; }
+    @media (max-width:680px) {
+      #deck { width:100%; max-height:100dvh; border-radius:0; }
+      #deck .tools { padding:8px; gap:6px; }
+      #deck .btn { min-height:44px; padding:8px 11px; }
+      #deck .tools strong { width:100%; margin:0 4px; }
+      #deckClose { margin-left:auto; }
+      #deck .tools:last-child { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); }
+      #deck .tools:last-child .btn { padding:8px 4px; font-size:clamp(12px,3.55vw,14px); text-align:center; }
+      #deckZoom, #deckRetry { grid-column:span 3; }
+      #deckEdit, #deckSources, #deckSave { grid-column:span 2; margin-left:0; }
+      #deckCount { min-width:0; font-size:14px; }
+      #deckStage { max-height:58dvh; }
+      #deckCaption { margin:10px 12px 4px; }
+      .item .controls .deck-open { min-height:40px; }
+    }
+
     /* Редакторская копия и обратная связь */
     #review { background:var(--panel); color:var(--text); border:1px solid var(--border);
       border-radius:18px; padding:0; width:min(1130px,96vw); max-width:100%;
@@ -539,6 +576,30 @@
         style="display:none; width:100%; max-height:70vh; background:#000; border-radius:0 0 16px 16px;"></video>
     </div>
   </div>
+
+  <dialog id="deck" aria-labelledby="deckTitle">
+    <div class="tools">
+      <strong id="deckTitle"></strong>
+      <button class="btn ghost" id="deckRU" lang="ru" aria-label="Русский">RU</button>
+      <button class="btn ghost" id="deckEN" lang="en" aria-label="English">EN</button>
+      <button class="btn ghost" id="deckClose" onclick="this.closest('dialog').close()">Закрыть</button>
+    </div>
+    <div id="deckStage">
+      <p role="status" id="deckStatus"></p>
+      <img id="deckImage" alt="" hidden>
+    </div>
+    <p id="deckCaption" aria-live="polite"></p>
+    <div class="tools">
+      <button class="btn ghost" id="deckPrev" aria-label="Предыдущий слайд">←</button>
+      <span id="deckCount" aria-live="polite"></span>
+      <button class="btn ghost" id="deckNext" aria-label="Следующий слайд">→</button>
+      <button class="btn ghost" id="deckZoom">Увеличить</button>
+      <button class="btn ghost" id="deckRetry" hidden>Повторить</button>
+      <a class="btn ghost" id="deckEdit" target="_blank" rel="noopener noreferrer">Исходник</a>
+      <a class="btn ghost" id="deckSources" target="_blank" rel="noopener noreferrer">Источники</a>
+      <a class="btn" id="deckSave" download hidden>Скачать PNG</a>
+    </div>
+  </dialog>
 
   <dialog id="review" aria-labelledby="reviewHeading" oncancel="event.preventDefault(); closeReview()">
     <div class="bar">
@@ -712,6 +773,7 @@
         'Подготовь полное исследование INVEST MIND. Сначала сверь main и SHA, прочитай CLAUDE.md, knowledge/playbook.md, knowledge/research-quality.md, knowledge/author-editing.md и knowledge/release.md.',
         'Изучи 4–6 направлений. Укажи срез, экономику бизнеса, рынок, участников, условия, оценку, сценарии и риски. Сверь первоисточники, пробелы, контраргумент и порог смены вывода.',
         'Собери models/<slug>.xlsx с формулами и независимым пересчётом. По образцу reports/anthropic-ipo.html подготовь reports/<slug>.html с глубиной разбора EA. Проверь графики, мобильный экран, обе темы и RU/EN.',
+        'Прочитай knowledge/visual-analysis.md до работы над схемами и графиками. Сформулируй вывод для инвестора, сохрани редактируемый исходник и проверь рендер на компьютере и ширине 390 px. Запиши результат в chart_review.',
         'Затем выбери авторский вопрос по финальным публикациям Филиппа. Подготовь posts/<slug>/ для Telegram, LinkedIn, Instagram и YouTube. Предложи проверяемый прогноз. Повтори фактчекинг после редактуры.',
         'Заполни quality/<slug>.json, выполни python3 ops/check.py и проверки из knowledge/release.md. Покажи материалы, выводы и ограничения в чате. Без отдельного поручения не отправляй в GitHub и Telegram, не публикуй.'
       ].join('\n');
@@ -1192,6 +1254,8 @@
       const posts = dirs.filter(x => x.type === 'dir' && !archived.has(x.name));
       // содержимое папок тем — параллельно: показываем только те файлы, которые реально есть
       const listings = await Promise.all(posts.map(d => ghGet('posts/' + d.name).catch(() => null)));
+      const query = new URLSearchParams(location.search);
+      let requestedDeck;
       box.innerHTML = '';
       posts.forEach((d, idx) => {
         const el = document.createElement('div');
@@ -1247,6 +1311,20 @@
                   : openChart('audit/' + slug + '/chart' + suffix + '.png?ref=main',caption,slug + suffix + '.png');
                 c.appendChild(extra);
               }
+              if (validSlides(entry.slides)) {
+                for (const lang of ['ru', 'en']) {
+                  const b = document.createElement('button');
+                  b.className = 'deck-open';
+                  b.textContent = 'Слайды ' + lang.toUpperCase();
+                  b.title = title + ' · ' + entry.slides[lang].captions[0];
+                  b.onclick = () => openSlides(slug, entry.slides, lang, d.name + ' · ' + title);
+                  c.appendChild(b);
+                  // Внешняя ссылка только выбирает запись из загруженного манифеста.
+                  if (query.get('slides') === slug && query.get('lang') === lang) {
+                    requestedDeck = b;
+                  }
+                }
+              }
             });
           }
         });
@@ -1279,6 +1357,10 @@
         });
         box.appendChild(el);
       });
+      if (requestedDeck) {
+        requestedDeck.scrollIntoView({block:'center'});
+        requestedDeck.click();
+      }
     }
 
     /* ДОСТАВКА ПОСТА В TELEGRAM.
@@ -1626,6 +1708,101 @@
       items.push({ title, stage: 0, platforms: [] });
       save(); render();
       alert('Тема добавлена в колонку «Идеи». Нажмите 🚀, чтобы запустить конвейер.');
+    }
+
+    function validSlides(set) {
+      return /^[a-f0-9]{40}$/.test(set?.revision) && ['ru','en'].every(lang =>
+        /^page_[a-f0-9]{32}$/.test(set[lang]?.page) &&
+        Array.isArray(set[lang].captions) && set[lang].captions.length > 0 &&
+        set[lang].captions.every(s => typeof s === 'string' && s.trim())
+      ) && set.ru.captions.length === set.en.captions.length;
+    }
+
+    function openSlides(slug, set, lang, title) {
+      const field = name => document.getElementById('deck' + name);
+      const dialog = field(''), img = field('Image'), stage = field('Stage'), save = field('Save');
+      const total = set.ru.captions.length;
+      let index = 0, request = 0, url;
+      const label = (ru, en) => lang === 'en' ? en : ru;
+      function clearImage() {
+        if (url) URL.revokeObjectURL(url);
+        url = null;
+        img.hidden = save.hidden = true;
+        img.removeAttribute('src');
+        save.removeAttribute('href');
+        stage.classList.remove('zoom');
+        field('Zoom').hidden = false;
+        field('Zoom').textContent = label('Увеличить','Zoom in');
+        field('Zoom').disabled = true;
+      }
+      async function show() {
+        const ticket = ++request;
+        const version = set[lang], name = lang + '-' + (index + 1) + '.png';
+        clearImage();
+        dialog.lang = lang;
+        field('Title').textContent = label(title,title.replace('№','#'));
+        field('Prev').setAttribute('aria-label',label('Предыдущий слайд','Previous slide'));
+        field('Next').setAttribute('aria-label',label('Следующий слайд','Next slide'));
+        field('Close').textContent = label('Закрыть','Close');
+        field('Retry').textContent = label('Повторить','Retry');
+        field('Edit').textContent = label('Исходник','Edit slides');
+        field('Sources').textContent = label('Источники','Sources');
+        save.textContent = label('Скачать PNG','Save PNG');
+        field('Prev').disabled = index === 0;
+        field('Next').disabled = index === total - 1;
+        field('Count').textContent = (index + 1) + ' / ' + total;
+        field('RU').setAttribute('aria-pressed', lang === 'ru');
+        field('EN').setAttribute('aria-pressed', lang === 'en');
+        field('Caption').lang = img.lang = lang;
+        field('Caption').textContent = img.alt = version.captions[index];
+        field('Edit').href = 'https://chatgpt.com/space/' + version.page;
+        field('Status').hidden = false;
+        field('Status').textContent = label('Загрузка слайда…','Loading slide…');
+        field('Retry').hidden = true;
+        try {
+          const file = await ghGet('audit/' + slug + '/slides/' + name + '?ref=' + set.revision);
+          const data = file?.encoding === 'none' ? await ghBlob(file.sha) : file;
+          if (ticket !== request || !dialog.open) return;
+          if (!data?.content) throw Error();
+          url = URL.createObjectURL(new Blob([b64ToBytes(data.content)], {type:'image/png'}));
+          img.src = url;
+          await img.decode();
+          if (ticket !== request || !dialog.open) return;
+          field('Status').hidden = true;
+          img.hidden = save.hidden = false;
+          save.href = url;
+          save.download = slug + '-' + name;
+          field('Zoom').disabled = false;
+          stage.scrollTo(0,0);
+        } catch {
+          if (ticket !== request || !dialog.open) return;
+          clearImage();
+          field('Status').textContent = label('Слайд не загрузился. Проверьте подключение к GitHub.',
+            'Slide unavailable. Check your GitHub connection.');
+          field('Zoom').hidden = true;
+          field('Retry').hidden = false;
+        }
+      }
+      field('Sources').href = 'https://github.com/' + REPO + '/blob/' + set.revision + '/audit/' + slug + '/slides/README.md';
+      field('Prev').onclick = () => { if (index > 0) { index--; show(); } };
+      field('Next').onclick = () => { if (index + 1 < total) { index++; show(); } };
+      for (const id of ['RU','EN']) field(id).onclick = () => {
+        if (lang !== id.toLowerCase()) { lang = id.toLowerCase(); show(); }
+      };
+      field('Retry').onclick = show;
+      field('Zoom').onclick = img.onclick = () => {
+        const zoom = stage.classList.toggle('zoom');
+        field('Zoom').textContent = zoom ? label('Уместить','Fit slide') : label('Увеличить','Zoom in');
+        stage.scrollTo(0,0);
+      };
+      dialog.onkeydown = e => {
+        if (stage.classList.contains('zoom')) return;
+        if (e.key === 'ArrowLeft') field('Prev').click();
+        if (e.key === 'ArrowRight') field('Next').click();
+      };
+      dialog.onclose = () => { request++; clearImage(); };
+      dialog.showModal();
+      show();
     }
 
     // показать модалку в текстовом режиме (скрыть видео)
